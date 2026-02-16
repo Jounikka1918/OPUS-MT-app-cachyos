@@ -1,36 +1,55 @@
 # Maintainer: Nikolay Bogoychev <nheart@gmail.com>
 
 pkgname=opusMT-git
-pkgver=r002.e81917c
+pkgver=r453.90f88c5
 pkgrel=1
 pkgdesc='A fast privacy focused machine translation client that translates on your own machine.'
 arch=('x86_64')
-url='https://github.com/Helsinki-NLP/OPUS-MT-app/'
+url='https://github.com/Jounikka1918/OPUS-MT-app-cachyos'
 license=('MIT')
-depends=('qt5-base' 'qt5-svg' 'pcre2' 'libarchive' 'protobuf')
-makedepends=('git' 'cmake' 'qt5-tools' 'gcc-libs' 'make' 'binutils' 'intel-mkl-static')
-source=("git+$url.git")
+depends=('qt6-base' 'qt6-svg' 'pcre2' 'libarchive' 'protobuf' 'openblas' 'cblas')
+makedepends=('git' 'cmake' 'qt6-tools' 'gcc-libs' 'make' 'binutils')
+source=("OPUS-MT-app-cachyos::git+${url}.git")
 sha256sums=('SKIP')
 
 pkgver() {
-  cd opusMT
+  cd OPUS-MT-app-cachyos
   printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
-  # No tags, do this when we have tags
-  # git describe --long --tags | sed 's/^foo-//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+prepare() {
+  cd OPUS-MT-app-cachyos
+  git submodule update --init --recursive
+
+  # GCC 15 fixes: add missing #include <cstdint>
+  sed -i '/#include "utils\/misc.h"/a #include <cstdint>' \
+    3rd_party/bergamot-translator/3rd_party/marian-dev/src/3rd_party/faiss/Index.h
+  sed -i '/#pragma once/a #include <cstdint>' \
+    3rd_party/bergamot-translator/3rd_party/marian-dev/src/microsoft/quicksand.h
+
+  # GCC 15 fixes: suppress -Werror=template-id-cdtor in marian-dev
+  sed -i 's/-Wno-missing-field-initializers;/-Wno-missing-field-initializers; -Wno-template-id-cdtor;/' \
+    3rd_party/bergamot-translator/3rd_party/marian-dev/CMakeLists.txt
 }
 
 build() {
-  cd opusMT
+  cd OPUS-MT-app-cachyos
   mkdir -p build
   cd build
   cmake .. \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX=/usr
-  make
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DUSE_MKL=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DBLAS_LIBRARIES=/usr/lib/libopenblas.so \
+    -DCBLAS_LIBRARIES=/usr/lib/libopenblas.so \
+    -DBLAS_INCLUDE_DIR=/usr/include/openblas \
+    -DCBLAS_INCLUDE_DIR=/usr/include/openblas
+  make -j$(nproc)
 }
 
 package() {
-  cd opusMT/build
+  cd OPUS-MT-app-cachyos/build
   install -Dm644 ../LICENCE.md "$pkgdir/usr/share/licenses/$pkgname/LICENCE"
   make DESTDIR="$pkgdir" install
 }
